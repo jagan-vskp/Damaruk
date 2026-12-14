@@ -158,13 +158,13 @@ The target architecture uses:
 
 ## Phase 5 — Prompt-to-tool routing
 
-- [~] Route stock-price phrases to `market_quote`.
-- [~] Route sentiment/news phrases to `market_news_sentiment`.
-- [~] Route `/fetch <url>` to the web-fetch tool.
-- [ ] Return routing decisions in structured form instead of relying only on regex.
+- [x] Route stock-price phrases to `market_quote`.
+- [x] Route sentiment/news phrases to `market_news_sentiment`.
+- [x] Route `/fetch <url>` to the web-fetch tool.
+- [x] Return routing decisions in structured form instead of relying only on regex.
 - [ ] Let the LLM select from MCP tool definitions.
-- [ ] Validate every LLM-produced tool argument.
-- [ ] Limit tool-loop depth and total execution time.
+- [~] Validate tool arguments against discovered JSON Schema (chat/direct calls complete; LLM-generated calls pending).
+- [x] Limit tool-loop depth and total execution time.
 - [ ] Support multi-step plans.
 - [ ] Require confirmation before mutating tools or sensitive searches.
 - [ ] Show the selected tool and arguments in the UI.
@@ -421,7 +421,7 @@ models/
 
 ## Immediate next sprint
 
-- [ ] Make intent routing structured and testable.
+- [x] Make intent routing structured and testable.
 - [ ] Add an agent/tool trace in the chat response metadata.
 - [ ] Add MCP/source/tool status in the Electron sidebar.
 - [ ] Add an evidence-first sentiment response format.
