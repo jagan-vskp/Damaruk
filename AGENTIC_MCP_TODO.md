@@ -14,6 +14,7 @@ Build Damaruk as an **agentic AI desktop application** that can:
 6. execute approved actions through tools and APIs;
 7. use MCP so new tools and data sources can be added without changing the core UI.
 
+
 The target architecture uses:
 
 - **LLM as the brain** for understanding, synthesis, and response generation.

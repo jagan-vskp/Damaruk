@@ -7,6 +7,8 @@ See [SYSTEM_DESIGN.md](SYSTEM_DESIGN.md) for architecture, security boundaries,
 data flow, and the delivery roadmap.
 For LLM/MCP request-routing and sentiment-analysis integration details, see
 [MCP_LLM_INTEGRATION.md](MCP_LLM_INTEGRATION.md).
+For Google Cloud deployment steps, see
+[deploy/gcp/README.md](deploy/gcp/README.md).
 
 ## MVP
 

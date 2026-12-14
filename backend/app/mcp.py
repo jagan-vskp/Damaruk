@@ -1,6 +1,7 @@
 import json
 import uuid
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -61,6 +62,12 @@ class MCPGateway:
             raise MCPError(f"MCP server '{server_name}' must define an HTTP(S) url")
         headers = dict(server.get("headers", {}))
         headers.setdefault("Content-Type", "application/json")
+        if server.get("auth") == "gcp-id-token":
+            parsed_url = urlsplit(url)
+            audience = server.get("audience") or (
+                f"{parsed_url.scheme}://{parsed_url.netloc}"
+            )
+            headers["Authorization"] = f"Bearer {await self._gcp_identity_token(audience)}"
         payload = {
             "jsonrpc": "2.0",
             "id": str(uuid.uuid4()),
@@ -80,3 +87,23 @@ class MCPGateway:
         if not isinstance(result, dict):
             raise MCPError(f"MCP server '{server_name}' returned an invalid result")
         return result
+
+    async def _gcp_identity_token(self, audience: str) -> str:
+        metadata_url = (
+            "http://metadata.google.internal/computeMetadata/v1/"
+            "instance/service-accounts/default/identity"
+        )
+        try:
+            async with httpx.AsyncClient(timeout=3.0) as client:
+                response = await client.get(
+                    metadata_url,
+                    params={"audience": audience},
+                    headers={"Metadata-Flavor": "Google"},
+                )
+                response.raise_for_status()
+                token = response.text.strip()
+        except httpx.HTTPError as exc:
+            raise MCPError("Could not obtain Google Cloud identity token") from exc
+        if not token:
+            raise MCPError("Google Cloud identity token was empty")
+        return token
