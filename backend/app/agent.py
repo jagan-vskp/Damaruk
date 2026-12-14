@@ -1,4 +1,6 @@
-import re
+from dataclasses import dataclass
+import shlex
+import string
 
 import httpx
 from sqlalchemy.orm import Session
@@ -7,9 +9,15 @@ from .config import Settings
 from .models import Conversation, Message
 
 
-FETCH_PATTERN = re.compile(r"^\s*/fetch\s+(https?://\S+)\s*$", re.IGNORECASE)
 QUOTE_KEYWORDS = ("stock price", "share price", "quote", "price of")
-NEWS_SENTIMENT_KEYWORDS = ("sentiment", "news about", "market news", "analyze news")
+NEWS_SENTIMENT_KEYWORDS = (
+    "sentiment",
+    "sentimental analysis",
+    "news about",
+    "market news",
+    "analyze news",
+    "analyse news",
+)
 COMPANY_TO_TICKER = {
     "google": "GOOG",
     "alphabet": "GOOG",
@@ -20,44 +28,120 @@ COMPANY_TO_TICKER = {
     "nvidia": "NVDA",
     "meta": "META",
 }
-TICKER_PATTERN = re.compile(r"\$?([A-Z]{1,5})\b")
+NEWS_QUERY_STOP_WORDS = {
+    "a",
+    "an",
+    "and",
+    "analyse",
+    "analysis",
+    "analyze",
+    "do",
+    "data",
+    "for",
+    "information",
+    "market",
+    "news",
+    "on",
+    "received",
+    "or",
+    "sentiment",
+    "sentimental",
+    "the",
+    "today",
+}
+
+
+@dataclass(frozen=True)
+class ToolCall:
+    name: str
+    arguments: dict
+
+
+@dataclass(frozen=True)
+class AgentPlan:
+    intent: str
+    route: str
+    tool_calls: tuple[ToolCall, ...] = ()
+    reason: str = ""
 
 
 class AgentOrchestrator:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
 
-    def plan(self, message: str) -> tuple[str | None, dict]:
-        match = FETCH_PATTERN.match(message)
-        if match:
-            return "web.fetch", {"url": match.group(1)}
+    def plan(self, message: str) -> AgentPlan:
         lowered = message.lower()
+        fetch_call = self._plan_fetch(message)
+        if fetch_call:
+            return AgentPlan(
+                intent="fetch_url",
+                route="web_tool",
+                tool_calls=(fetch_call,),
+                reason="Explicit /fetch command",
+            )
         if any(keyword in lowered for keyword in QUOTE_KEYWORDS):
             symbol = self._extract_ticker(message)
             if symbol:
-                return "mcp:local:market_quote", {"symbol": symbol}
+                return AgentPlan(
+                    intent="stock_quote",
+                    route="mcp_tool",
+                    tool_calls=(
+                        ToolCall("mcp:local:market_quote", {"symbol": symbol}),
+                    ),
+                    reason="Stock-price intent with a recognized symbol",
+                )
         if any(keyword in lowered for keyword in NEWS_SENTIMENT_KEYWORDS):
             query = self._extract_topic(message)
-            return "mcp:local:market_news_sentiment", {"query": query, "limit": 5}
-        return None, {}
+            if query:
+                return AgentPlan(
+                    intent="news_sentiment",
+                    route="mcp_tool",
+                    tool_calls=(
+                        ToolCall(
+                            "mcp:local:market_news_sentiment",
+                            {"query": query, "limit": 5},
+                        ),
+                    ),
+                    reason="News/sentiment intent with a meaningful topic",
+                )
+        return AgentPlan(
+            intent="general_chat",
+            route="llm",
+            reason="No deterministic tool intent matched",
+        )
+
+    @staticmethod
+    def _plan_fetch(message: str) -> ToolCall | None:
+        try:
+            parts = shlex.split(message)
+        except ValueError:
+            return None
+        if len(parts) == 2 and parts[0].lower() == "/fetch":
+            return ToolCall("web.fetch", {"url": parts[1]})
+        return None
 
     @staticmethod
     def _extract_ticker(message: str) -> str | None:
         for company, ticker in COMPANY_TO_TICKER.items():
             if company in message.lower():
                 return ticker
-        upper_message = message.upper()
-        for candidate in TICKER_PATTERN.findall(upper_message):
+        tokens = {
+            token.strip(string.punctuation).upper()
+            for token in message.split()
+        }
+        for candidate in tokens:
             if candidate in COMPANY_TO_TICKER.values():
                 return candidate
         return None
 
     @staticmethod
-    def _extract_topic(message: str) -> str:
-        match = re.search(r"(?:about|on)\s+(.+)$", message, flags=re.IGNORECASE)
-        if match:
-            return match.group(1).strip(" .?!")
-        return message.strip(" .?!")
+    def _extract_topic(message: str) -> str | None:
+        words = []
+        for raw_word in message.lower().split():
+            word = raw_word.strip(string.punctuation)
+            if word and word not in NEWS_QUERY_STOP_WORDS and len(word) >= 2:
+                words.append(word)
+        return " ".join(words) or None
 
     async def answer_without_tool(
         self, message: str, db: Session, conversation: Conversation

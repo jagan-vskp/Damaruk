@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session, selectinload
 
-from .agent import AgentOrchestrator
+from .agent import AgentOrchestrator, AgentPlan
 from .config import get_settings
 from .database import get_db, init_database
 from .mcp import MCPError, MCPGateway
@@ -21,11 +21,13 @@ from .schemas import (
     ToolInvokeRequest,
 )
 from .tools import ToolError, WebFetchTool
+from .tool_registry import ToolRegistry
 
 settings = get_settings()
 agent = AgentOrchestrator(settings)
 web_tool = WebFetchTool(settings)
 mcp_gateway = MCPGateway(settings)
+tool_registry = ToolRegistry(settings, web_tool, mcp_gateway)
 logger = logging.getLogger(__name__)
 
 
@@ -109,20 +111,30 @@ def get_conversation(conversation_id: str, db: Session = Depends(get_db)):
 
 @app.get("/api/v1/tools", response_model=list[ToolDefinition])
 async def list_tools():
-    tools = [ToolDefinition(**web_tool.definition)]
     try:
-        tools.extend(ToolDefinition(**item) for item in await mcp_gateway.list_tools())
+        definitions = await tool_registry.list_definitions()
+        return [ToolDefinition(**item) for item in definitions]
     except MCPError as exc:
         logger.warning("MCP tool discovery failed: %s", exc)
-    return tools
+        return [ToolDefinition(**web_tool.definition)]
 
 
 async def execute_tool(name: str, arguments: dict) -> dict:
-    if name == "web.fetch":
-        return await web_tool.run(arguments)
-    if name.startswith("mcp:"):
-        return await mcp_gateway.call(name, arguments)
-    raise ToolError(f"Unknown tool: {name}")
+    return await tool_registry.execute(name, arguments)
+
+
+async def execute_plan(plan: AgentPlan) -> list[dict]:
+    if len(plan.tool_calls) > settings.max_tool_calls_per_request:
+        raise ToolError(
+            "Tool plan exceeds the maximum of "
+            f"{settings.max_tool_calls_per_request} calls per request"
+        )
+    results = []
+    for tool_call in plan.tool_calls:
+        results.append(
+            await tool_registry.execute(tool_call.name, tool_call.arguments)
+        )
+    return results
 
 
 @app.post("/api/v1/tools/{name:path}")
@@ -168,23 +180,44 @@ async def chat(payload: ChatRequest, db: Session = Depends(get_db)):
     db.flush()
     add_message(db, conversation, "user", payload.message, {})
 
-    tool_name, tool_arguments = agent.plan(payload.message)
+    plan = agent.plan(payload.message)
+    tool_name = plan.tool_calls[-1].name if plan.tool_calls else None
     try:
-        if tool_name:
-            tool_result = await execute_tool(tool_name, tool_arguments)
+        if plan.tool_calls:
+            tool_results = await execute_plan(plan)
+            tool_result = tool_results[-1]
             answer = agent.summarize_tool_result(tool_name, tool_result)
-            metadata = {"mode": "tool", "tool_result": tool_result}
+            metadata = {
+                "mode": "tool",
+                "intent": plan.intent,
+                "route": plan.route,
+                "plan_reason": plan.reason,
+                "tool_results": tool_results,
+                "tool_result": tool_result,
+            }
         else:
             answer, metadata = await agent.answer_without_tool(
                 payload.message, db, conversation
             )
-            tool_result = None
+            metadata.update(
+                {
+                    "intent": plan.intent,
+                    "route": plan.route,
+                    "plan_reason": plan.reason,
+                }
+            )
         db.add(
             AuditEvent(
                 conversation_id=conversation.id,
                 tool_name=tool_name or "agent.respond",
                 status="succeeded",
-                details={"arguments": tool_arguments},
+                details={
+                    "intent": plan.intent,
+                    "tool_calls": [
+                        {"name": call.name, "arguments": call.arguments}
+                        for call in plan.tool_calls
+                    ],
+                },
             )
         )
     except (MCPError, ToolError, RuntimeError) as exc:
@@ -196,7 +229,14 @@ async def chat(payload: ChatRequest, db: Session = Depends(get_db)):
                 conversation_id=conversation.id,
                 tool_name=tool_name or "agent.respond",
                 status="failed",
-                details={"error": str(exc)},
+                details={
+                    "error": str(exc),
+                    "intent": plan.intent,
+                    "tool_calls": [
+                        {"name": call.name, "arguments": call.arguments}
+                        for call in plan.tool_calls
+                    ],
+                },
             )
         )
         db.commit()

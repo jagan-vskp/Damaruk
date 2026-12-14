@@ -138,7 +138,14 @@ File: `backend/app/main.py`
 
 File: `backend/app/agent.py`
 
-We added routing rules in `plan(...)`:
+`plan(...)` returns an `AgentPlan` containing:
+
+- the recognized intent;
+- the selected route (`llm`, `mcp_tool`, or `web_tool`);
+- zero or more typed `ToolCall` objects;
+- a human-readable reason for the routing choice.
+
+The planner currently uses deterministic structured rules for:
 
 - `"stock price"`, `"share price"`, `"quote"`, `"price of"`  
   → route to `mcp:local:market_quote`
@@ -149,6 +156,17 @@ Examples:
 
 - `google stock price` → symbol mapped to `GOOG` → MCP quote tool
 - `do sentiment analysis on tesla news` → MCP news sentiment tool
+
+Tool calls are executed by `backend/app/tool_registry.py`. Before each call, the
+registry:
+
+1. finds the local or discovered MCP tool definition;
+2. validates arguments against its published JSON Schema;
+3. enforces a total tool timeout;
+4. rejects unknown tool names.
+
+The backend also enforces a maximum number of tool calls per request. This creates
+a bounded foundation for future multi-step or LLM-generated tool plans.
 
 ---
 
