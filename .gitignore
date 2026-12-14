@@ -1,0 +1,9 @@
+.idea/
+.venv/
+__pycache__/
+*.pyc
+data/
+backend/.pytest_cache/
+desktop/node_modules/
+desktop/dist/
+.env

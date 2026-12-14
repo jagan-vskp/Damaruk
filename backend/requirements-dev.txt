@@ -1,0 +1,3 @@
+-r requirements.txt
+*** Add File: /Users/jaganreddy/PycharmProjects/PyCharmHome/Damaruk/backend/app/__init__.py
+"""Damaruk backend application."""

@@ -1,0 +1,16 @@
+{
+  "name": "damaruk-desktop",
+  "version": "0.1.0",
+  "description": "Electron desktop client for Damaruk",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "check": "node --check src/main.js && node --check src/preload.js && node --check src/renderer.js"
+  },
+  "devDependencies": {
+    "electron": "^36.2.1"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

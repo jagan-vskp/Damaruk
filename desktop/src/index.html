@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; connect-src http://127.0.0.1:8000; style-src 'self'; script-src 'self'; img-src 'self' data:"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Damaruk</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <aside>
+      <header>
+        <div class="brand">Damaruk</div>
+        <button id="new-chat" type="button">+ New chat</button>
+      </header>
+      <nav id="conversations" aria-label="Conversations"></nav>
+      <footer><span id="status-dot"></span><span id="status">Connecting…</span></footer>
+    </aside>
+    <main>
+      <section id="messages" aria-live="polite">
+        <div class="welcome">
+          <h1>Research, reason, and act.</h1>
+          <p>Ask a question or try <code>/fetch https://example.com</code>.</p>
+        </div>
+      </section>
+      <form id="composer">
+        <textarea
+          id="prompt"
+          rows="2"
+          maxlength="20000"
+          placeholder="Ask Damaruk anything…"
+          required
+        ></textarea>
+        <button id="send" type="submit">Send</button>
+      </form>
+      <div id="error" role="alert"></div>
+    </main>
+    <script src="renderer.js"></script>
+  </body>
+</html>
