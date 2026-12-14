@@ -18,6 +18,39 @@ invoke the private MCP service.
    Cloud SQL, Artifact Registry, Cloud Build, and Secret Manager resources.
 3. Docker is not required; Cloud Build builds the images.
 
+## Create and enable a Google Cloud project
+
+1. Open <https://console.cloud.google.com/projectcreate>.
+2. Enter a project name, for example `Damaruk`.
+3. Save the resulting **Project ID** (this is different from the display name).
+4. Open <https://console.cloud.google.com/billing>.
+5. Create or select a billing account.
+6. Open <https://console.cloud.google.com/billing/projects>.
+7. Select the Damaruk project, click **Manage billing**, and link the billing
+   account.
+8. Verify locally:
+
+```bash
+gcloud projects list
+gcloud billing projects describe "YOUR_PROJECT_ID" \
+  --format="value(billingEnabled)"
+```
+
+The result must be `True`.
+
+> Cloud SQL and Cloud Run/Cloud Build usage may incur charges after deployment.
+> Review current Google Cloud pricing and budgets before continuing.
+
+## Confirm the active project
+
+```bash
+gcloud config set project "YOUR_PROJECT_ID"
+gcloud auth application-default login
+gcloud auth application-default set-quota-project "YOUR_PROJECT_ID"
+```
+
+Then run the deployment commands below.
+
 ## Deploy
 
 From the repository root:
